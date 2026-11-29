@@ -1,9 +1,9 @@
 class ZellijNkmk < Formula
   desc "Personal zellij fork: plugin hot-reload, permission pre-grants, session fixes"
   homepage "https://github.com/noahkiss/zellij"
-  url "https://github.com/noahkiss/zellij/archive/refs/tags/v0.46.0-nkmk.48.tar.gz"
-  version "0.46.0-nkmk.48"
-  sha256 "1b90a059981c85973792814aa65dfeb5e7ffb4ec0b88b09a8ac5d48322189c0e"
+  url "https://github.com/noahkiss/zellij/archive/refs/tags/v0.46.0-nkmk.49.tar.gz"
+  version "0.46.0-nkmk.49"
+  sha256 "b4081b45b8b5a5026623069aa6653c3a3eccfa20be4f2d3eb77a33854b084bb5"
   license "MIT"
 
   # Homebrew 7 loads every formula for every OS and arch when a tap is added,
@@ -13,15 +13,15 @@ class ZellijNkmk < Formula
   # Linux, intel macs) builds from zellij-nkmk-source.
   on_macos do
     on_arm do
-      url "https://github.com/noahkiss/zellij/releases/download/v0.46.0-nkmk.48/zellij-nkmk-0.46.0-nkmk.48-aarch64-apple-darwin.tar.gz"
-      sha256 "a8d5d807332235ac24c6afa8747fd453cd2aa468716ad8e5a93b20146caffc4f"
+      url "https://github.com/noahkiss/zellij/releases/download/v0.46.0-nkmk.49/zellij-nkmk-0.46.0-nkmk.49-aarch64-apple-darwin.tar.gz"
+      sha256 "89debae392f794d4d96d32099835d61a0810d581f8af515f929155b03852697c"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/noahkiss/zellij/releases/download/v0.46.0-nkmk.48/zellij-nkmk-0.46.0-nkmk.48-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "a7495062667e73323ea6fdacee2e4abfb0d44587eb6e2a3c095544ca80f865a8"
+      url "https://github.com/noahkiss/zellij/releases/download/v0.46.0-nkmk.49/zellij-nkmk-0.46.0-nkmk.49-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "f84abec82e6e05834c93b4ca976103ae9b2575cc853de2dc32968e029687772f"
     end
   end
 
