@@ -1,9 +1,9 @@
 class ZellijNkmkSource < Formula
   desc "Personal zellij fork, built from source (prebuilt: zellij-nkmk)"
   homepage "https://github.com/noahkiss/zellij"
-  url "https://github.com/noahkiss/zellij/archive/refs/tags/v0.46.0-nkmk.50.tar.gz"
-  version "0.46.0-nkmk.50"
-  sha256 "57b297bd7957f1f934c0cff17ed21bc061defe91b763b9e217517ed7c2154c8e"
+  url "https://github.com/noahkiss/zellij/archive/refs/tags/v0.46.0-nkmk.51.tar.gz"
+  version "0.46.0-nkmk.51"
+  sha256 "cf98de8f48e717bfbb1f155f40c1f98b25f69d5d8304e0e88f2fbae18ac3b682"
   license "MIT"
 
   depends_on "rust" => :build
