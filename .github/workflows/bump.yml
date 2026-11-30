@@ -105,6 +105,9 @@ jobs:
             fd-notify)
               echo "::error::${FORMULA} is bumped by bump-fd-notify.yml, not here"
               exit 1 ;;
+            yadm-nkmk)
+              echo "::error::${FORMULA} is released by release-yadm.yml, not here"
+              exit 1 ;;
           esac
 
           if [[ "$file" == Casks/* ]]; then
