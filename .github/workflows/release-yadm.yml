@@ -1,0 +1,565 @@
+name: Release yadm-nkmk
+
+# Builds yadm at a tag of its private source repository and bumps
+# Formula/yadm-nkmk.rb to it:
+#
+#   gh workflow run release-yadm.yml -R noahkiss/homebrew-tap -f tag=v0.2.2
+#
+# yadm's own release workflow dispatches this on every v* tag (through the
+# shared dispatch-and-wait workflow, with a PAT) and passes only the tag. Like
+# bottle.yml and bump-fd-notify.yml, it checks the tag out with a read-only
+# deploy key, so no machine needs a credential to install.
+#
+# Jobs:
+# 0. `test` (ubuntu, environment `release`, deploy key only) checks the tag
+#    out and runs the source tree's gate: gofmt, go vet and go test. `build`
+#    waits for it, so an untested tag is never signed.
+# 1. `build` (macOS, environment `release`) runs the source tree's own
+#    GoReleaser config with publishing off. Each darwin binary is Developer ID
+#    signed as it is built, then checked for its team, fixed identifier and
+#    hardened runtime, then notarized. Only then does it create the tap release
+#    `yadm-nkmk-<version>` as a draft, attach the source `git archive` tarball,
+#    both darwin archives and a .sha256 beside each, and publish it. The linux
+#    archives are not published: Linux builds from the source tarball.
+# 2. `prepare` checks every asset against its .sha256 and rewrites the
+#    formula's three url and sha256 pairs and its version line.
+# 3. `verify` proves the rewrite with `brew readall`, `brew install` and
+#    `brew test` on macOS and Linux.
+# 4. `commit` commits with the tap's own GITHUB_TOKEN. A failed job commits
+#    nothing.
+#
+# A published release is never rebuilt: signed archives differ per build, and
+# a committed formula may already pin their hashes. A re-run for a published
+# version skips `build` and bumps from the published assets. A failed run
+# leaves at most a draft, which nothing consumes and the next run replaces.
+#
+# `dry_run` proves the whole pipeline without touching what a machine installs:
+# it publishes to the prerelease `yadm-nkmk-<version>-dryrun` (replaced on each
+# dry run), verifies the formula against it, and never commits. Delete it after:
+#
+#   gh release delete yadm-nkmk-<version>-dryrun -R noahkiss/homebrew-tap --cleanup-tag --yes
+#
+# The environment `release` holds the deploy key (YADM_DEPLOY_KEY), the signing
+# secrets (MACOS_CERT_P12, MACOS_CERT_PASSWORD, ASC_KEY_P8, ASC_KEY_ID,
+# ASC_ISSUER_ID) and the variables SIGNING_IDENTITY and SIGNING_TEAM. Its
+# deployment policy admits the `main` branch only, so a run dispatched from any
+# other ref cannot read them. Only `build` enters it, and only the steps that
+# need a secret see it. `test` enters it for the deploy key alone.
+#
+# The token is read-only by default. Only `meta` (it replaces a dry run),
+# `build` (it publishes) and `commit` get `contents: write`.
+
+# The caller finds its run by this name; keep the request_id in it.
+run-name: >-
+  Release yadm-nkmk ${{ inputs.tag }}${{ inputs.dry_run && ' (dry run)' || '' }}${{ inputs.request_id && format(' ({0})', inputs.request_id) || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'yadm tag to release, e.g. v0.2.2'
+        required: true
+      dry_run:
+        description: 'Publish to a throwaway prerelease and commit nothing'
+        type: boolean
+        default: false
+      request_id:
+        description: 'Caller-generated id, echoed in the run name so the dispatcher can find this run'
+        required: false
+
+permissions:
+  contents: read
+
+# Two runs would race on the release assets and the commit.
+concurrency:
+  group: release-yadm
+  cancel-in-progress: false
+
+env:
+  SOURCE_REPO: noahkiss/yadm
+  FORMULA_FILE: Formula/yadm-nkmk.rb
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      release: ${{ steps.meta.outputs.release }}
+      build: ${{ steps.meta.outputs.build }}
+    steps:
+      - name: Read the tag and the release state
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]] \
+            || { echo "::error::not a release tag: ${TAG}"; exit 1; }
+          version="${TAG#v}"
+          release="yadm-nkmk-${version}"
+          [ "$DRY_RUN" = true ] && release="${release}-dryrun"
+
+          # isDraft is empty when no release of that name exists.
+          draft="$(gh release view "$release" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          build=true
+          if [ "$draft" = false ]; then
+            if [ "$DRY_RUN" = true ]; then
+              echo "replacing the earlier dry run ${release}"
+              gh release delete "$release" -R "$GITHUB_REPOSITORY" --cleanup-tag --yes
+            else
+              echo "${release} is published; bumping from its assets"
+              build=false
+            fi
+          fi
+          {
+            echo "version=${version}"
+            echo "release=${release}"
+            echo "build=${build}"
+          } >> "$GITHUB_OUTPUT"
+
+  # The release gate. It needs only the deploy key, so it runs in the
+  # environment but sees no signing secret. The tap is public, so its minutes
+  # are free; the tests use synthetic fixtures, so the public log is safe.
+  test:
+    needs: meta
+    if: needs.meta.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.SOURCE_REPO }}
+          ref: refs/tags/${{ inputs.tag }}
+          ssh-key: ${{ secrets.YADM_DEPLOY_KEY }}
+          path: src
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: src/go.mod
+          cache: false
+
+      - name: gofmt, vet and test
+        working-directory: src
+        run: |
+          set -euo pipefail
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            printf '%s\n' "$unformatted"
+            echo "::error::gofmt -l lists the files above"; exit 1
+          fi
+          go vet ./...
+          go test -count=1 -timeout 45m ./...
+
+  build:
+    needs: [meta, test]
+    if: needs.meta.outputs.build == 'true'
+    # Any arm64 macOS label works: the signed arm64 binary runs here.
+    runs-on: macos-15
+    environment: release
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    # The signing identity and its team ID come from variables of the release
+    # environment. The source tree's scripts/macos-sign.sh and .goreleaser.yaml
+    # set the identifiers; the checks below assert them.
+    env:
+      SIGNING_IDENTITY: ${{ vars.SIGNING_IDENTITY }}
+      SIGNING_TEAM: ${{ vars.SIGNING_TEAM }}
+      TAG: ${{ inputs.tag }}
+      VERSION: ${{ needs.meta.outputs.version }}
+      RELEASE: ${{ needs.meta.outputs.release }}
+    steps:
+      # The deploy key is read-only and scoped to the source repository alone.
+      # It checks out the one tag, never a branch. All tags come along, so
+      # GoReleaser finds the previous one.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.SOURCE_REPO }}
+          ref: refs/tags/${{ inputs.tag }}
+          ssh-key: ${{ secrets.YADM_DEPLOY_KEY }}
+          path: src
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: src/go.mod
+          cache: false
+
+      # A throwaway keychain, so the identity never lands in the runner's login
+      # keychain and dies with the cleanup step below. Its password is random
+      # and used only inside this step. `set-key-partition-list` lets codesign
+      # use the key without a GUI prompt, which would otherwise hang the job.
+      # `security import` takes the p12 password on argv only; on an ephemeral
+      # runner nobody else can read `ps`.
+      - name: Import the signing identity
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "$MACOS_CERT_P12" ] && [ -n "$MACOS_CERT_PASSWORD" ] \
+            || { echo "::error::MACOS_CERT_P12 / MACOS_CERT_PASSWORD are empty. Is the job in the release environment, run from main?"; exit 1; }
+
+          kc="${RUNNER_TEMP}/signing.keychain-db"
+          p12="${RUNNER_TEMP}/signing.p12"
+          echo "YADM_SIGN_KEYCHAIN=${kc}" >> "$GITHUB_ENV"
+          kc_pw="$(openssl rand -base64 24)"
+
+          security create-keychain -p "$kc_pw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kc_pw" "$kc"
+
+          ( umask 077; printf '%s' "$MACOS_CERT_P12" | base64 --decode > "$p12" )
+          security import "$p12" -k "$kc" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          rm -f "$p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_pw" "$kc" >/dev/null
+          # shellcheck disable=SC2046 # one keychain path per word, by design
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+
+          security find-identity -v -p codesigning "$kc" | grep -qF "$SIGNING_IDENTITY" \
+            || { echo "::error::the imported p12 does not hold ${SIGNING_IDENTITY}"; exit 1; }
+
+      # Builds and archives only: publishing, announcing and the changelog all
+      # need the source repository's API. No token reaches GoReleaser. Each
+      # darwin binary is signed through the build hook with the identity named
+      # here and the keychain the step above exported.
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          workdir: src
+          args: release --clean --skip=publish,announce,changelog
+        env:
+          YADM_SIGN_IDENTITY: ${{ env.SIGNING_IDENTITY }}
+          # Two tags on one commit: build the one this run validated, not the
+          # highest.
+          GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
+
+      # Checks the files users receive: every binary inside every darwin
+      # archive carries the team, its fixed identifier and the hardened runtime.
+      # It also stages those binaries for the notary submission. `codesign -dv`
+      # prints no secret; it stays in the log to show the Authority chain.
+      - name: Verify the darwin signatures
+        working-directory: src
+        run: |
+          set -euo pipefail
+          stage="${RUNNER_TEMP}/notarize"
+          mkdir -p "$stage"
+          archives="$(jq -r '.[] | select(.type == "Archive" and .goos == "darwin") | "\(.goarch)\t\(.path)"' dist/artifacts.json)"
+          [ "$(printf '%s\n' "$archives" | grep -c .)" -eq 2 ] \
+            || { echo "::error::expected two darwin archives, found: ${archives}"; exit 1; }
+          while IFS="$(printf '\t')" read -r arch archive; do
+            dir="${stage}/darwin_${arch}"
+            mkdir -p "$dir"
+            tar -xzf "$archive" -C "$dir" yadm yadm-agents yadm-oracle
+            for pair in yadm:com.nkmkdigital.yadm yadm-agents:com.nkmkdigital.yadm.agents yadm-oracle:com.nkmkdigital.yadm.oracle; do
+              bin="${dir}/${pair%%:*}"
+              id="${pair#*:}"
+              codesign --verify --strict --verbose=2 "$bin"
+              info="$(codesign -dv --verbose=4 "$bin" 2>&1)"
+              printf '%s\n' "$info"
+              printf '%s\n' "$info" | grep -qx "TeamIdentifier=${SIGNING_TEAM}" \
+                || { echo "::error::${archive}: ${bin##*/} lacks TeamIdentifier=${SIGNING_TEAM}"; exit 1; }
+              printf '%s\n' "$info" | grep -qx "Identifier=${id}" \
+                || { echo "::error::${archive}: ${bin##*/} lacks Identifier=${id}"; exit 1; }
+              printf '%s\n' "$info" | grep -q 'flags=.*runtime' \
+                || { echo "::error::${archive}: ${bin##*/} lacks the hardened runtime flag"; exit 1; }
+            done
+          done <<< "$archives"
+          # The runner is arm64, so the signed arm64 binary runs here.
+          got="$("${stage}/darwin_arm64/yadm" version)"
+          [ "$got" = "yadm ${VERSION}" ] \
+            || { echo "::error::the signed yadm reports '${got}', not 'yadm ${VERSION}'"; exit 1; }
+          got="$("${stage}/darwin_arm64/yadm-agents" version)"
+          [ "$got" = "yadm-agents ${VERSION}" ] \
+            || { echo "::error::the signed yadm-agents reports '${got}', not 'yadm-agents ${VERSION}'"; exit 1; }
+          echo "NOTARIZE_STAGE=${stage}" >> "$GITHUB_ENV"
+
+      # The notary service takes a zip, never a bare Mach-O, so the six
+      # binaries go up in one zip that is then thrown away. A bare binary cannot
+      # be stapled; Gatekeeper fetches its ticket online at first run. So
+      # nothing in the archives changes here, and notarizing after GoReleaser
+      # built them is sound: the ticket covers the same signed bytes.
+      - name: Notarize the darwin binaries
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          [ -n "$ASC_KEY_P8" ] && [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] \
+            || { echo "::error::ASC_KEY_P8 / ASC_KEY_ID / ASC_ISSUER_ID are empty. Is the job in the release environment?"; exit 1; }
+
+          key="${RUNNER_TEMP}/AuthKey.p8"
+          zip="${RUNNER_TEMP}/notarize.zip"
+          ( umask 077; printf '%s\n' "$ASC_KEY_P8" > "$key" )
+          auth=(--key "$key" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID")
+
+          ditto -c -k --keepParent "$NOTARIZE_STAGE" "$zip"
+          # notarytool exits non-zero for an `Invalid` verdict as well as for a
+          # transport failure; either way the JSON, if any, says which.
+          out="$(xcrun notarytool submit "$zip" "${auth[@]}" --wait --timeout 30m --output-format json)" || true
+          printf '%s\n' "$out"
+          id="$(printf '%s' "$out" | jq -r '.id // empty' 2>/dev/null || true)"
+          status="$(printf '%s' "$out" | jq -r '.status // empty' 2>/dev/null || true)"
+
+          if [ "$status" != 'Accepted' ]; then
+            echo "::error::notarization ${id:-<no submission id>} ended '${status:-<no status>}', not Accepted"
+            [ -z "$id" ] || xcrun notarytool log "$id" "${auth[@]}" || true
+            exit 1
+          fi
+          echo "notarized: submission ${id}"
+          # spctl's verdict is printed, not gated: for a bare binary it depends
+          # on Gatekeeper reaching the ticket online, which a runner does not
+          # promise. codesign's check above is local and is the gate.
+          spctl -a -vv -t install "${NOTARIZE_STAGE}/darwin_arm64/yadm" \
+            || echo "spctl did not accept the arm64 yadm; not gating on it"
+
+      # Runs whatever happened above, so a failed sign or notarize still takes
+      # the keychain and the decoded secrets with it.
+      - name: Clean up the signing keychain
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/signing.p12" "${RUNNER_TEMP}/AuthKey.p8" "${RUNNER_TEMP}/notarize.zip"
+          if [ -n "${YADM_SIGN_KEYCHAIN:-}" ]; then
+            security delete-keychain "$YADM_SIGN_KEYCHAIN" || true
+          fi
+
+      # The release stays a draft, invisible to Homebrew, until every asset is
+      # attached. A draft left by a failed run is replaced; a published release
+      # never reaches this job.
+      - name: Publish the tap release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/publish"
+          mkdir -p "$out"
+          src_name="yadm-nkmk-${VERSION}.tar.gz"
+          git -C src archive --format=tar.gz --prefix="yadm-nkmk-${VERSION}/" -o "${out}/${src_name}" "refs/tags/${TAG}"
+          while read -r archive; do
+            cp "src/${archive}" "$out/"
+          done < <(jq -r '.[] | select(.type == "Archive" and .goos == "darwin") | .path' src/dist/artifacts.json)
+          ( cd "$out" && for f in *.tar.gz; do shasum -a 256 "$f" > "${f}.sha256"; cat "${f}.sha256"; done )
+
+          if [ "$(gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)" = true ]; then
+            echo "replacing the draft ${RELEASE} a failed run left"
+            gh release delete "$RELEASE" -R "$GITHUB_REPOSITORY" --yes
+          fi
+          flags=(--draft --latest=false --target "$GITHUB_SHA" --title "yadm-nkmk ${VERSION}")
+          [ "$DRY_RUN" = true ] && flags+=(--prerelease)
+          gh release create "$RELEASE" -R "$GITHUB_REPOSITORY" "${flags[@]}" \
+            --notes "Source archive and Developer ID signed, notarized darwin archives for Formula/yadm-nkmk.rb, built from yadm ${TAG}." \
+            "$out"/*
+          gh release edit "$RELEASE" -R "$GITHUB_REPOSITORY" --draft=false
+
+  prepare:
+    needs: [meta, build]
+    # `build` is skipped either because the release is already published
+    # (bump from it) or because `test` failed (stop).
+    if: ${{ !cancelled() && needs.meta.result == 'success' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && needs.meta.outputs.build == 'false')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.rewrite.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Rewrite the formula
+        id: rewrite
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          RELEASE: ${{ needs.meta.outputs.release }}
+        run: |
+          set -euo pipefail
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE}"
+          work="$(mktemp -d)"
+          declare -A sha
+          # Every asset must be attached, and must hash to its published .sha256:
+          # the verify legs install on two platforms only, so a wrong sha for any
+          # other would ship unchecked. Hash what GitHub actually serves.
+          for name in "yadm-nkmk-${VERSION}.tar.gz" "yadm_${VERSION}_darwin_arm64.tar.gz" "yadm_${VERSION}_darwin_amd64.tar.gz"; do
+            curl -fsSL --retry 3 -o "${work}/${name}" "${base}/${name}" \
+              || { echo "::error::cannot download ${base}/${name}"; exit 1; }
+            curl -fsSL --retry 3 -o "${work}/${name}.sha256" "${base}/${name}.sha256" \
+              || { echo "::error::cannot download ${base}/${name}.sha256"; exit 1; }
+            got="$(sha256sum "${work}/${name}" | awk '{print $1}')"
+            want="$(awk 'NR == 1 { print $1 }' "${work}/${name}.sha256")"
+            [[ "$got" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::not a sha256: ${got}"; exit 1; }
+            [ "$got" = "$want" ] || { echo "::error::${name} hashes to ${got}, but its .sha256 says ${want}"; exit 1; }
+            sha[$name]="$got"
+          done
+
+          old_version="$(sed -n 's/^  url ".*\/yadm-nkmk-\([^/]*\)\.tar\.gz"$/\1/p; s/^  url ".*\/archive\/refs\/tags\/v\(.*\)\.tar\.gz"$/\1/p' "$FORMULA_FILE")"
+          [ -n "$old_version" ] || { echo "::error::cannot read the current version off the top-level url"; exit 1; }
+          echo "current ${old_version} -> ${VERSION}"
+
+          # The formula has exactly three url lines: the top-level source
+          # tarball and one darwin archive per arch. Each sha256 line follows
+          # its url. Anything else (a head block, a resource) is refused.
+          SRC_URL="${base}/yadm-nkmk-${VERSION}.tar.gz" SRC_SHA="${sha[yadm-nkmk-${VERSION}.tar.gz]}" \
+          ARM_URL="${base}/yadm_${VERSION}_darwin_arm64.tar.gz" ARM_SHA="${sha[yadm_${VERSION}_darwin_arm64.tar.gz]}" \
+          AMD_URL="${base}/yadm_${VERSION}_darwin_amd64.tar.gz" AMD_SHA="${sha[yadm_${VERSION}_darwin_amd64.tar.gz]}" \
+          python3 - <<'PY'
+          import os, re, sys
+          e = os.environ
+          path = e["FORMULA_FILE"]
+          lines = open(path).read().split("\n")
+          done, want = [], None
+          for i, line in enumerate(lines):
+              m = re.match(r'^( +)url "([^"]*)"$', line)
+              if m:
+                  indent, url = m.groups()
+                  if indent == "  ":
+                      key = "SRC"
+                  elif url.endswith("_darwin_arm64.tar.gz"):
+                      key = "ARM"
+                  elif url.endswith("_darwin_amd64.tar.gz"):
+                      key = "AMD"
+                  else:
+                      sys.exit(f"::error::{path}:{i+1}: unexpected url line: {line.strip()}")
+                  lines[i] = f'{indent}url "{e[key + "_URL"]}"'
+                  want = key
+                  continue
+              m = re.match(r'^( +)sha256 "[0-9a-f]{64}"$', line)
+              if m and want:
+                  lines[i] = f'{m.group(1)}sha256 "{e[want + "_SHA"]}"'
+                  done.append(want)
+                  want = None
+          if sorted(done) != ["AMD", "ARM", "SRC"]:
+              sys.exit(f"::error::expected one url and sha256 pair each for SRC, ARM and AMD; rewrote {done}")
+          # Brew reads the version off the darwin url as "64", so the formula
+          # states it outright.
+          n = sum(1 for l in lines if re.match(r'^  version "[^"]*"$', l))
+          if n != 1:
+              sys.exit(f"::error::expected one top-level version line in {path}, found {n}")
+          lines = [f'  version "{e["VERSION"]}"' if re.match(r'^  version "[^"]*"$', l) else l for l in lines]
+          open(path, "w").write("\n".join(lines))
+          PY
+
+          # Prove the rewrite landed rather than trusting the patterns.
+          grep -cF "/releases/download/${RELEASE}/" "$FORMULA_FILE" | grep -qx 3
+          if grep -nE '^ +url ".*github\.com/noahkiss/yadm[/.]' "$FORMULA_FILE"; then
+            echo "::error::a url still names the private source repository"; exit 1
+          fi
+          # Whole versions only: 0.0.0 must not match inside 10.0.0.
+          old_re="${old_version//./\\.}"
+          if [ "$old_version" != "$VERSION" ] \
+             && grep -nE "(^|[^0-9.])${old_re}([^0-9A-Za-z.]|\\.[^0-9]|\\.?$)" "$FORMULA_FILE"; then
+            echo "::error::the old version ${old_version} survives the rewrite"; exit 1
+          fi
+          grep -qxF "  version \"${VERSION}\"" "$FORMULA_FILE"
+          ruby -c "$FORMULA_FILE"
+
+          if git diff --quiet -- Formula; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Formula already at ${VERSION} on ${RELEASE}; nothing to do."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff -- Formula
+          fi
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: steps.rewrite.outputs.changed == 'true'
+        with:
+          name: formulae
+          # The whole directories: brew loads every formula a `conflicts_with`
+          # names before it will install any of them.
+          path: |
+            Formula/
+            Casks/
+
+  verify:
+    needs: [meta, prepare]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.changed == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: formulae
+          path: .
+
+      - name: Install and test the formula
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          fi
+          command -v brew >/dev/null || { echo "::error::no brew on ${{ matrix.os }}"; exit 1; }
+          # Homebrew rejects a formula given as a loose file path; stage the tap
+          # with the candidate where brew expects it.
+          tap_dir="$(brew --repository)/Library/Taps/noahkiss/homebrew-tap"
+          mkdir -p "${tap_dir}/Formula" "${tap_dir}/Casks"
+          cp Formula/*.rb "${tap_dir}/Formula/"
+          if [ -d Casks ]; then cp Casks/*.rb "${tap_dir}/Casks/"; fi
+          if [ ! -d "${tap_dir}/.git" ]; then
+            git -C "$tap_dir" init -q
+            git -C "$tap_dir" add -A
+            git -C "$tap_dir" -c user.email=ci@local -c user.name=ci commit -qm 'release candidate'
+          fi
+          brew trust noahkiss/tap
+          brew readall noahkiss/tap
+          brew install noahkiss/tap/yadm-nkmk
+          brew test noahkiss/tap/yadm-nkmk
+          got="$("$(brew --prefix)/bin/yadm" version)"
+          echo "$got"
+          [ "$got" = "yadm ${VERSION}" ] || { echo "::error::yadm version says '${got}', expected ${VERSION}"; exit 1; }
+
+  commit:
+    needs: [meta, prepare, verify]
+    if: ${{ !cancelled() && !inputs.dry_run && github.ref == 'refs/heads/main' && needs.verify.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: formulae
+          path: .
+
+      - name: Commit the bump
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "$FORMULA_FILE"
+          git diff --cached --quiet && { echo "nothing staged"; exit 0; }
+          git commit -m "yadm-nkmk ${VERSION}"
+          # Rebase and retry when another bump lands on main first.
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::push failed after ${attempt} attempts"
+              exit 1
+            fi
+            echo "push raced with main; rebasing before retry $((attempt + 1))/5"
+            git fetch origin main
+            git rebase origin/main
+            sleep $((attempt * 5))
+          done

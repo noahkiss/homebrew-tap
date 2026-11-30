@@ -43,9 +43,10 @@ rebase retry. A failed verify commits nothing. Read the header comment of each w
 
 | Workflow | Formulae | What it needs from the release |
 |---|---|---|
-| `bump.yml` | any formula with one `url` and one `sha256` (`markshift` and `heraldo` today), any formula with per-platform prebuilt assets (`gff` and `yadm-nkmk` today; see below), and any cask in `Casks/` with one `version`, one `url` and one `sha256` (`quadcam` and `heraldo-app` today) | the asset at the old url with the version swapped (for a cask, the url with `#{version}` expanded); it downloads and hashes it, then runs `brew test`, or for a cask `brew install --cask` plus the checks below |
+| `bump.yml` | any formula with one `url` and one `sha256` (`markshift` and `heraldo` today), any formula with per-platform prebuilt assets (`gff` today; see below), and any cask in `Casks/` with one `version`, one `url` and one `sha256` (`quadcam` and `heraldo-app` today) | the asset at the old url with the version swapped (for a cask, the url with `#{version}` expanded); it downloads and hashes it, then runs `brew test`, or for a cask `brew install --cask` plus the checks below |
 | `bump-zellij.yml` | `zellij-nkmk`, `zellij-nkmk-rc`, `zellij-nkmk-source` | per-platform tarballs plus their `.sha256` assets; every tag also hashes the source tarball, which all three formulae pin (see below) |
 | `bump-fd-notify.yml` | `fd-notify` | nothing but the tag: the producer repo (nkmk-push) is private, so the workflow checks the tag out with a read-only deploy key (tap secret `NKMK_PUSH_DEPLOY_KEY`), cross-compiles the three binaries, and publishes each tarball with its `.sha256` on this tap's own release `fd-notify-<version>`, keeping any asset already there; nkmk-push's release workflow dispatches it with the tag |
+| `release-yadm.yml` | `yadm-nkmk` | nothing but the tag: the producer repo (yadm) is private, so the workflow checks the tag out with a read-only deploy key, builds, Developer ID signs and notarizes the darwin archives on macOS, and publishes them with the source `git archive` tarball and a `.sha256` beside each on this tap's own release `yadm-nkmk-<version>`; its secrets sit in the environment `release`, which admits `main` only; yadm's release workflow dispatches it |
 | `bottle.yml` | `basic-memory` | nothing: it reads the private source tag with a deploy key and publishes the source archive and bottles on this tap's own release (see below) |
 
 Producers fire these through `noahkiss/workflows/.github/workflows/dispatch-and-wait.yml`,
@@ -75,8 +76,8 @@ with `inputs_json: {"formula":"<name>","tag":"<tag>"}`; `noahkiss/markshift` is 
   `resource` block) is left alone. `gff` is the model: its top-level url is the linux amd64
   asset rather than the source tarball, which works as well, since any `/releases/download/<tag>/`
   url loads everywhere. Keep the version out of comments in such a formula: the rewrite refuses
-  to commit when the old version survives anywhere in the file. `fd-notify` has nested urls too, but `bump-fd-notify.yml` owns
-  it, so bump.yml refuses it as it refuses the zellij formulae.
+  to commit when the old version survives anywhere in the file. `fd-notify` and `yadm-nkmk` have nested urls too, but `bump-fd-notify.yml` and `release-yadm.yml` own
+  them, so bump.yml refuses them as it refuses the zellij formulae.
 - **A tag line with another prefix.** `tag_prefix` (default `v`) is stripped from the tag to give
   the version: `{"formula":"<cask>","tag":"app-v1.2.0","tag_prefix":"app-v"}`.
 

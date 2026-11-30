@@ -1,20 +1,20 @@
 class YadmNkmk < Formula
-  desc "Dotfiles manager for one setup shared across personal, work and client machines"
-  homepage "https://github.com/noahkiss/yadm"
-  # Homebrew loads every formula for every OS and arch, so the top-level url must hold
-  # everywhere: it is the tag's source tarball, which Linux builds from. macOS overrides it
-  # with the release's Developer ID signed, notarized binary, whose code identity stays the
-  # same across upgrades. bump.yml rewrites every url and sha256 from the release. Keep the
-  # version out of comments: bump.yml refuses a rewrite that leaves the old one in the file.
+  desc "Dotfiles manager for one setup across all your machines"
+  homepage "https://github.com/noahkiss/homebrew-tap"
+  # The source repository is private, so every asset lives on this tap's own release,
+  # yadm-nkmk-<version>. release-yadm.yml checks the tag out with a read-only deploy key,
+  # builds, signs and notarizes the darwin archives, publishes them beside a `git archive`
+  # source tarball, and rewrites every url and sha256 here. Do not bump by hand. Homebrew
+  # loads every formula for every OS and arch, so the top-level url must hold everywhere:
+  # it is the source tarball, which Linux builds from. macOS overrides it with the
+  # Developer ID signed, notarized archive, whose code identity stays the same across
+  # upgrades. Keep the version out of comments: the rewrite refuses a formula that still
+  # names the old one. The version is stated outright: brew misreads it off the darwin
+  # archive names.
   url "https://github.com/noahkiss/yadm/archive/refs/tags/v0.2.1.tar.gz"
+  version "0.2.1"
   sha256 "2e90be78727fd7fe4062c6af7c2193558974afbe7bca2bf81c53e5776b9f8727"
   license "MIT"
-
-  head do
-    url "https://github.com/noahkiss/yadm.git", branch: "main"
-
-    depends_on "go" => :build
-  end
 
   on_macos do
     on_arm do
@@ -36,7 +36,7 @@ class YadmNkmk < Formula
   conflicts_with "yadm", because: "both install a `yadm` binary"
 
   def install
-    if OS.mac? && !build.head?
+    if OS.mac?
       # The release archive: the signed binary goes in as it is, so its signature survives.
       bin.install "yadm", "yadm-agents"
     else
@@ -67,7 +67,7 @@ class YadmNkmk < Formula
   test do
     assert_equal "yadm #{version}", shell_output("#{bin}/yadm version").strip
     assert_equal "yadm-agents #{version}", shell_output("#{bin}/yadm-agents version").strip
-    if OS.mac? && !version.head?
+    if OS.mac?
       # A release binary carries the team's Developer ID and its fixed identifier.
       sig = shell_output("/usr/bin/codesign -dv --verbose=2 #{bin}/yadm 2>&1")
       assert_match(/^TeamIdentifier=2Z88BYP37C$/, sig)
