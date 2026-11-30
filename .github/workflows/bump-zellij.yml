@@ -5,8 +5,8 @@ name: Bump zellij-nkmk
 #   gh workflow run bump-zellij.yml -R noahkiss/homebrew-tap -f tag=v0.45.0-nkmk.5
 #
 # A tag carrying `-rc.` is a release candidate. It bumps `zellij-nkmk-rc` alone —
-# the formula that installs a candidate while a patch is being proved — and never
-# `zellij-nkmk`, the stable formula:
+# the keg-only formula that installs a candidate while a patch is being proved —
+# and never `zellij-nkmk`, the stable formula:
 #
 #   gh workflow run bump-zellij.yml -R noahkiss/homebrew-tap \
 #     -f tag=v0.45.0-nkmk.12-rc.1 -f formula=zellij-nkmk-rc
@@ -14,6 +14,12 @@ name: Bump zellij-nkmk
 # The `formula` input and the tag have to agree. They are cross-checked, so a
 # dispatch that forgets the input fails instead of pointing the stable formula at
 # a candidate.
+#
+# The fork builds a candidate once, as the release it may become, and PROMOTES a
+# proved one: its release workflow publishes `v<version>` with the candidate's
+# assets renamed to `<version>` and dispatches this workflow with that tag. To
+# this workflow a promoted release is an ordinary final release. A candidate's
+# binary therefore reports `<version>`, not `<version>-rc.N`.
 #
 # The shas are read from the `.sha256` assets the fork's release workflow already
 # publishes, so nothing is transcribed by hand. The source tarball is hashed as
@@ -253,14 +259,16 @@ jobs:
           # elsewhere is caught before it is committed.
           brew readall noahkiss/tap
           brew install "noahkiss/tap/${FORMULA}"
-          # The whole version, candidate suffix and all. The fork's release
-          # workflow bakes `-rc.N` into the binary, so a candidate that reports
-          # the final version is not the build this tag published.
-          got="$(zellij --version)"
+          # By the keg's own path: `zellij-nkmk-rc` is keg-only and never on PATH.
+          bin="$(brew --prefix "noahkiss/tap/${FORMULA}")/bin/zellij"
+          # A candidate is built as the release it may become, so its binary
+          # reports the version without `-rc.N`.
+          want="${VERSION%-rc.*}"
+          got="$("$bin" --version)"
           echo "$got"
           case "$got" in
-            *"$VERSION"*) : ;;
-            *) echo "::error::zellij --version says '${got}', expected ${VERSION}"; exit 1 ;;
+            *"$want"*) : ;;
+            *) echo "::error::zellij --version says '${got}', expected ${want}"; exit 1 ;;
           esac
 
   commit:

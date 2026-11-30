@@ -6,15 +6,21 @@ class ZellijNkmkRc < Formula
   sha256 "dea98cb96ecda670cd7cc4b7dab813e74b3fe5992c15e05da0427925bfb24b13"
   license "MIT"
 
-  # Points at whatever `-rc.` tag is currently being proved on a real Mac. It is
-  # bumped by the same workflow as zellij-nkmk, from the same published `.sha256`
-  # assets, and only ever by a tag carrying `-rc.`. Seeded at the last final
-  # release so the formula is installable before the first candidate exists.
+  # Points at whatever `-rc.` tag is currently being proved. It is bumped by
+  # the same workflow as zellij-nkmk, from the same published `.sha256` assets,
+  # and only ever by a tag carrying `-rc.`.
   #
-  # To prove a candidate, and to go back afterwards:
+  # A candidate is built once, as the release it may become: the binary reports
+  # the final version, without `-rc.N`, and a proved candidate is promoted to
+  # the release unchanged. The formula's own version keeps `-rc.N`, so rc.2
+  # upgrades rc.1.
   #
-  #   brew unlink zellij-nkmk && brew install noahkiss/tap/zellij-nkmk-rc
-  #   brew uninstall zellij-nkmk-rc && brew link zellij-nkmk
+  # Keg-only, so it never lands on PATH and never replaces zellij-nkmk. Prove
+  # it by its keg path, under a scratch config and pin:
+  #
+  #   brew install noahkiss/tap/zellij-nkmk-rc
+  #   "$(brew --prefix zellij-nkmk-rc)/bin/zellij" --version
+  #   brew uninstall zellij-nkmk-rc
   #
   # Homebrew 7 loads every formula for every OS and arch when a tap is added,
   # so the formula needs a url that is valid everywhere. The source tarball is
@@ -35,9 +41,7 @@ class ZellijNkmkRc < Formula
     end
   end
 
-  conflicts_with "zellij", because: "both install a zellij binary"
-  conflicts_with "zellij-nkmk", because: "both install a zellij binary"
-  conflicts_with "zellij-nkmk-source", because: "both install a zellij binary"
+  keg_only "it is a release candidate, proved by its keg path beside zellij-nkmk"
 
   def install
     # The source tarball poured, which means no prebuilt override matched.
@@ -48,7 +52,8 @@ class ZellijNkmkRc < Formula
   end
 
   test do
-    assert_match version.to_s, shell_output("#{bin}/zellij --version")
+    # The binary reports the release this candidate is for: the version without `-rc.N`.
+    assert_match version.to_s.sub(/-rc\.\d+\z/, ""), shell_output("#{bin}/zellij --version")
     system bin/"zellij", "setup", "--check"
   end
 end

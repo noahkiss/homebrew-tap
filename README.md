@@ -61,8 +61,9 @@ attribute after it installs the app, so Gatekeeper does not block it.
 
 Personal zellij fork, poured as a prebuilt binary (macOS arm64, Linux x86_64).
 `zellij-nkmk-source` builds the same release from source for any other platform;
-`zellij-nkmk-rc` tracks the release candidate currently being proved. The three
-conflict with each other and with `zellij`.
+`zellij-nkmk-rc` tracks the release candidate currently being proved. It is
+keg-only: it installs beside the others and never lands on PATH. `zellij-nkmk`
+and `zellij-nkmk-source` conflict with each other and with `zellij`.
 
 ```bash
 brew install noahkiss/tap/zellij-nkmk
@@ -78,7 +79,7 @@ on macOS and Linux, and only then commits.
 |---|---|---|
 | `markshift` | `bump.yml` | `noahkiss/markshift` release workflow, on a `v*` tag |
 | `quadcam` (cask) | `bump.yml` | `noahkiss/quadcam` release workflow, on a `v*` tag |
-| `zellij-nkmk`, `zellij-nkmk-rc`, `zellij-nkmk-source` | `bump-zellij.yml` | `noahkiss/zellij` release workflow, on a `v*` tag |
+| `zellij-nkmk`, `zellij-nkmk-rc`, `zellij-nkmk-source` | `bump-zellij.yml` | `noahkiss/zellij` release workflow, on a `v*` tag or a candidate's promotion |
 | `basic-memory` | none yet | hand edit |
 | `artcraft-launcher` (cask) | `bump.yml` | nothing (third-party); the app updates itself, so bump by hand only when needed |
 
