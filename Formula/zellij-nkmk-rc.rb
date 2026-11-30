@@ -1,9 +1,9 @@
 class ZellijNkmkRc < Formula
   desc "Release candidate of the personal zellij fork (stable: zellij-nkmk)"
   homepage "https://github.com/noahkiss/zellij"
-  url "https://github.com/noahkiss/zellij/archive/refs/tags/v0.46.0-nkmk.51-rc.1.tar.gz"
-  version "0.46.0-nkmk.51-rc.1"
-  sha256 "dea98cb96ecda670cd7cc4b7dab813e74b3fe5992c15e05da0427925bfb24b13"
+  url "https://github.com/noahkiss/zellij/archive/refs/tags/v0.46.1-nkmk.52-rc.1.tar.gz"
+  version "0.46.1-nkmk.52-rc.1"
+  sha256 "6f80f50f20000405569ac4ed6ca7f1ad6d26a52819755ad21dc297dcbdc9a892"
   license "MIT"
 
   # Points at whatever `-rc.` tag is currently being proved. It is bumped by
@@ -29,15 +29,15 @@ class ZellijNkmkRc < Formula
   # Linux, intel macs) builds from zellij-nkmk-source.
   on_macos do
     on_arm do
-      url "https://github.com/noahkiss/zellij/releases/download/v0.46.0-nkmk.51-rc.1/zellij-nkmk-0.46.0-nkmk.51-rc.1-aarch64-apple-darwin.tar.gz"
-      sha256 "6fce28ca5926329ab4167784e02250528cd1f2013ed5e49eb5521b172d997a97"
+      url "https://github.com/noahkiss/zellij/releases/download/v0.46.1-nkmk.52-rc.1/zellij-nkmk-0.46.1-nkmk.52-rc.1-aarch64-apple-darwin.tar.gz"
+      sha256 "4a8c008ec58265e38cc9d0f49f06c85d6186efef2db2fd4cc7c0f2f9f06b7715"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/noahkiss/zellij/releases/download/v0.46.0-nkmk.51-rc.1/zellij-nkmk-0.46.0-nkmk.51-rc.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "ce9d435792f730afae375e92bcf7927cfffb21246bdf4416aeef04017ce67849"
+      url "https://github.com/noahkiss/zellij/releases/download/v0.46.1-nkmk.52-rc.1/zellij-nkmk-0.46.1-nkmk.52-rc.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "8770f242c9560c8b71d072330ff19cecdac2dd392e7d4db3426077448215ead9"
     end
   end
 
