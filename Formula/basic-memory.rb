@@ -8,15 +8,15 @@ class BasicMemory < Formula
   # the bottles from it and writes url, sha256 and the bottle block together.
   # A machine no bottle covers builds from this tarball with no credential. Do
   # not bump by hand: dispatch bottle.yml with the new tag.
-  url "https://github.com/noahkiss/homebrew-tap/releases/download/basic-memory-0.2.61/basic-memory-0.2.61.tar.gz"
-  sha256 "136b60f52785cbbbf7c7623bc9e23e4db4caf24382f4b54d7f69f71692d88877"
+  url "https://github.com/noahkiss/homebrew-tap/releases/download/basic-memory-0.2.62/basic-memory-0.2.62.tar.gz"
+  sha256 "9df9d84a5e99f0b2de3a119cd3c3f59bf05987d4c1ed03a505d62af315afad2d"
   license "AGPL-3.0-or-later"
 
   bottle do
-    root_url "https://github.com/noahkiss/homebrew-tap/releases/download/basic-memory-0.2.61"
-    sha256                               arm64_golden_gate: "36f8cc7296a64b97b365039c81ec3dd6c2042c18641d6ccb770e0a51d06e7129"
-    sha256                               arm64_tahoe:       "837c99a16021dd268cbca752d46d27899b0927df85a21c204324071ded9e698e"
-    sha256 cellar: :any_skip_relocation, x86_64_linux:      "7e99f5c3d17d8d25204c1bc86aaeb6dc231dbc5b318d977822abab734dac0cfd"
+    root_url "https://github.com/noahkiss/homebrew-tap/releases/download/basic-memory-0.2.62"
+    sha256                               arm64_golden_gate: "cb8e3a3339fef632802529e8506f2b8e765dd3a82edd38f2b35abc6d8821d67c"
+    sha256                               arm64_tahoe:       "4cd9e7d5bbb062fe1e2e504451d99dc72427abf9ac4073e9c9e5b67187518c78"
+    sha256 cellar: :any_skip_relocation, x86_64_linux:      "d5517ee83af8421dada7fc64606b0f617c33a2ae83ed97fbc43b6efdc57ea802"
   end
 
   # Local semantic search for a local-mode client. Off by default, so no
