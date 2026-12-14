@@ -1,6 +1,6 @@
 cask "heraldo-app" do
-  version "0.11.0"
-  sha256 "703f757a572144a937849fca0b4dbc8973e86e802cbb324ae71ad54add438929"
+  version "0.12.0"
+  sha256 "29d917a23b3d4cee63d392fe046ced6bbbc9a6fe39ad5e5aa29233950d4dbb24"
 
   url "https://github.com/noahkiss/heraldo/releases/download/v#{version}/Heraldo-#{version}-macos.zip"
   name "Heraldo"
