@@ -1,8 +1,8 @@
 class Heraldo < Formula
   desc "Inbox CLI for a heraldo notification hub, and a notify-script drop-in"
   homepage "https://github.com/noahkiss/heraldo"
-  url "https://github.com/noahkiss/heraldo/archive/refs/tags/v0.13.0.tar.gz"
-  sha256 "766d2a62d440a647baefd85bae479f91ff3bea18879bc45757e54440c78446bd"
+  url "https://github.com/noahkiss/heraldo/archive/refs/tags/v0.13.1.tar.gz"
+  sha256 "ab013b88c945f3dd02085634f13cbda4b80a59005f5f2fc3e888718cd1148219"
   license "MIT"
   head "https://github.com/noahkiss/heraldo.git", branch: "main"
 
