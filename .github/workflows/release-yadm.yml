@@ -163,7 +163,7 @@ jobs:
     needs: [meta, test]
     if: needs.meta.outputs.build == 'true'
     # Any arm64 macOS label works: the signed arm64 binary runs here.
-    runs-on: macos-15
+    runs-on: macos-26
     environment: release
     timeout-minutes: 60
     permissions:
@@ -487,7 +487,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-latest]
+        os: [macos-26, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
