@@ -11,19 +11,19 @@ class YadmNkmk < Formula
   # upgrades. Keep the version out of comments: the rewrite refuses a formula that still
   # names the old one. The version is stated outright: brew misreads it off the darwin
   # archive names.
-  url "https://github.com/noahkiss/homebrew-tap/releases/download/yadm-nkmk-0.8.0/yadm-nkmk-0.8.0.tar.gz"
-  version "0.8.0"
-  sha256 "b1b6bab087c4f15f2da514dc4670a4d67264ed911b4c3cc8e037daf106bcd099"
+  url "https://github.com/noahkiss/homebrew-tap/releases/download/yadm-nkmk-0.8.1/yadm-nkmk-0.8.1.tar.gz"
+  version "0.8.1"
+  sha256 "b6d1cc6e48cb389cade3cca10a3b21a37e2b7e19f6dde2357baef409e1950154"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/noahkiss/homebrew-tap/releases/download/yadm-nkmk-0.8.0/yadm_0.8.0_darwin_arm64.tar.gz"
-      sha256 "f9b2c53640a1b4dfdec41aab333f82c21d64012fa688ed602cb39f8abc085aae"
+      url "https://github.com/noahkiss/homebrew-tap/releases/download/yadm-nkmk-0.8.1/yadm_0.8.1_darwin_arm64.tar.gz"
+      sha256 "01ed78fa27450e2f5842efbe7f5f40619d7f21ddecb791569b62a04e503c4248"
     end
     on_intel do
-      url "https://github.com/noahkiss/homebrew-tap/releases/download/yadm-nkmk-0.8.0/yadm_0.8.0_darwin_amd64.tar.gz"
-      sha256 "5ce461176be00bf7ba244c92a0e7713fec7fd0c1e629c05bdd9fa50646d63d43"
+      url "https://github.com/noahkiss/homebrew-tap/releases/download/yadm-nkmk-0.8.1/yadm_0.8.1_darwin_amd64.tar.gz"
+      sha256 "eb3c6852bf3ffab4450035682f6e12c5cf931f710261af8db0fb0920100c75fb"
     end
   end
 
